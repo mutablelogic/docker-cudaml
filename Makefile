@@ -77,4 +77,4 @@ docker-push: docker
 #   DOCKER_RUN_FLAGS="--device /dev/dri"   (Vulkan via Mesa)
 test:
 	$(DOCKER) run --rm $(DOCKER_RUN_FLAGS) $(IMAGE_RT) llama-cli --list-devices
-	$(DOCKER) run --rm $(DOCKER_RUN_FLAGS) $(IMAGE_RT) whisper-cli --help > /dev/null
+	$(DOCKER) run --rm $(DOCKER_RUN_FLAGS) $(IMAGE_RT) whisper-cli --help > /dev/null 2>&1
