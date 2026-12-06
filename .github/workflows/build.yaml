@@ -1,6 +1,6 @@
 name: Build images
 on:
-  # Pull requests: build only, nothing is pushed
+  # Pull requests: build only (one CUDA architecture per platform), nothing is pushed
   pull_request:
     branches: [ main ]
   release:
@@ -13,6 +13,7 @@ on:
         type: string
 env:
   DOCKER_REGISTRY: ghcr.io/${{ github.repository_owner }}
+  IS_PR: ${{ github.event_name == 'pull_request' }}
 jobs:
   var:
     name: Set variables
@@ -35,9 +36,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: generic, arch: amd64, runner: ubuntu-24.04 }
-          - { platform: generic, arch: arm64, runner: ubuntu-24.04-arm }
-          - { platform: jetson,  arch: arm64, runner: ubuntu-24.04-arm }
+          # pr_cuda: single CUDA architecture used for pull request builds
+          # (empty = keep the Makefile default)
+          - { platform: generic, arch: amd64, runner: ubuntu-24.04,     pr_cuda: "89" }
+          - { platform: generic, arch: arm64, runner: ubuntu-24.04-arm, pr_cuda: "121" }
+          - { platform: jetson,  arch: arm64, runner: ubuntu-24.04-arm, pr_cuda: "" }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     permissions:
@@ -49,19 +52,31 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
           df -h /
+      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build${{ github.event_name != 'pull_request' && ' and push' || '' }}
         run: |
-          make ${{ github.event_name == 'pull_request' && 'docker' || 'docker-push' }} \
+          # Layer cache in the registry; pull requests and releases use separate
+          # caches since they build different CUDA architectures
+          CACHE="${DOCKER_REGISTRY}/ggml-cache:${{ matrix.platform }}-${{ matrix.arch }}"
+          EXTRA=""
+          if [ "${IS_PR}" = "true" ]; then
+            CACHE="${CACHE}-pr"
+            [ -n "${{ matrix.pr_cuda }}" ] && EXTRA="CUDA_ARCHITECTURES=${{ matrix.pr_cuda }}"
+            TARGET=docker
+          else
+            TARGET=docker-push
+          fi
+          make ${TARGET} ${EXTRA} \
             PLATFORM=${{ matrix.platform }} \
             ARCH=${{ matrix.arch }} \
             VERSION=${{ needs.var.outputs.version }} \
-            DOCKER_REGISTRY=${{ env.DOCKER_REGISTRY }}
+            DOCKER_REGISTRY=${DOCKER_REGISTRY} \
+            DOCKER_BUILD_FLAGS="--cache-from type=registry,ref=${CACHE} --cache-to type=registry,ref=${CACHE},mode=max,ignore-error=true"
 
   manifest:
     name: Manifest ${{ matrix.image }}
@@ -82,7 +97,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Create manifests
         run: |
-          I="${{ env.DOCKER_REGISTRY }}/${{ matrix.image }}"
+          I="${DOCKER_REGISTRY}/${{ matrix.image }}"
           V="${{ needs.var.outputs.version }}"
           docker buildx imagetools create -t "$I:$V" -t "$I:latest" "$I:$V-amd64" "$I:$V-arm64"
           docker buildx imagetools create -t "$I:$V-jetson" -t "$I:latest-jetson" "$I:$V-jetson-arm64"
