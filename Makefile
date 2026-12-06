@@ -14,6 +14,8 @@ ifeq ($(PLATFORM),jetson)
   L4T_VERSION        ?= r36.4
   GGML_VULKAN        ?= OFF
   CUDA_ARCHITECTURES ?= 87
+  # Orin CPU is Cortex-A78AE; GCC 11 on 22.04 can't build the armv9 variants
+  CPU_ARM_ARCH       ?= armv8.2-a+dotprod+fp16
   SUFFIX             := -jetson
 else
   BASE_IMAGE         ?= ubuntu:24.04
@@ -21,6 +23,7 @@ else
   L4T_VERSION        ?= r36.4
   GGML_VULKAN        ?= ON
   CUDA_ARCHITECTURES ?=
+  CPU_ARM_ARCH       ?=
   SUFFIX             :=
 endif
 
@@ -42,7 +45,8 @@ BUILD_ARGS := \
   --build-arg LLAMA_VERSION=$(LLAMA_VERSION) \
   --build-arg WHISPER_VERSION=$(WHISPER_VERSION) \
   --build-arg GGML_VULKAN=$(GGML_VULKAN) \
-  --build-arg CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES)
+  --build-arg CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES) \
+  --build-arg CPU_ARM_ARCH=$(CPU_ARM_ARCH)
 
 .PHONY: all docker docker-dev docker-rt docker-push test info
 

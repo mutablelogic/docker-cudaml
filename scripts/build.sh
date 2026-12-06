@@ -9,6 +9,8 @@
 #   GGML_CUDA           ON|OFF (default ON)
 #   GGML_VULKAN         ON|OFF (default ON)
 #   CUDA_ARCHITECTURES  CMAKE_CUDA_ARCHITECTURES; empty uses ggml's default list
+#   CPU_ARM_ARCH        build a single ARM CPU backend for this -march instead of
+#                       all variants (e.g. armv8.2-a+dotprod+fp16 for Jetson Orin)
 #   JOBS                parallel build jobs (default nproc)
 set -eu
 
@@ -28,16 +30,24 @@ COMMON="-G Ninja
   -DCMAKE_PREFIX_PATH=${PREFIX}
   -DBUILD_SHARED_LIBS=ON"
 
+CPU_ARM_ARCH="${CPU_ARM_ARCH:-}"
+
 CUDA_ARCH_FLAG=""
 [ -n "${CUDA_ARCHITECTURES}" ] && CUDA_ARCH_FLAG="-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES}"
 
-echo ">>> ggml (CUDA=${GGML_CUDA} VULKAN=${GGML_VULKAN} CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES:-default})"
+if [ -n "${CPU_ARM_ARCH}" ]; then
+  CPU_FLAGS="-DGGML_CPU_ALL_VARIANTS=OFF -DGGML_CPU_ARM_ARCH=${CPU_ARM_ARCH}"
+else
+  CPU_FLAGS="-DGGML_CPU_ALL_VARIANTS=ON"
+fi
+
+echo ">>> ggml (CUDA=${GGML_CUDA} VULKAN=${GGML_VULKAN} CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES:-default} CPU=${CPU_ARM_ARCH:-all-variants})"
+gcc --version | head -1
 # shellcheck disable=SC2086
-cmake -S "${SRC}/ggml" -B "${BUILD}/ggml" ${COMMON} ${CUDA_ARCH_FLAG} \
+cmake -S "${SRC}/ggml" -B "${BUILD}/ggml" ${COMMON} ${CUDA_ARCH_FLAG} ${CPU_FLAGS} \
   -DGGML_NATIVE=OFF \
   -DGGML_BACKEND_DL=ON \
   -DGGML_BACKEND_DIR="${PREFIX}/lib/ggml" \
-  -DGGML_CPU_ALL_VARIANTS=ON \
   -DGGML_CUDA="${GGML_CUDA}" \
   -DGGML_VULKAN="${GGML_VULKAN}" \
   -DGGML_BUILD_TESTS=OFF \

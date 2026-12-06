@@ -56,6 +56,8 @@ dev)
         cuda-nvcc-${CUDA_PKG} cuda-cudart-dev-${CUDA_PKG} libcublas-dev-${CUDA_PKG}
         cuda-nvml-dev-${CUDA_PKG}"
   [ "${PLATFORM}" = "generic" ] && PKGS="${PKGS} libvulkan-dev glslc spirv-headers"
+  # GCC 14 is needed for the armv9.2 SME CPU variant (also used for nvcc host code)
+  [ "${VERSION_ID}" = "24.04" ] && PKGS="${PKGS} gcc-14 g++-14"
   ;;
 runtime)
   # Only the CUDA libraries ggml-cuda links against (cudart, cublas, cublasLt);
@@ -69,5 +71,9 @@ esac
 
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends ${PKGS}
+if [ -x /usr/bin/gcc-14 ]; then
+  update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 \
+    --slave /usr/bin/g++ g++ /usr/bin/g++-14
+fi
 apt-get clean
 rm -rf /var/lib/apt/lists/*
