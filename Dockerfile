@@ -33,11 +33,13 @@ ARG WHISPER_VERSION
 ARG GGML_CUDA=ON
 ARG GGML_VULKAN=ON
 ARG CUDA_ARCHITECTURES=
+ARG CPU_ARM_ARCH=
 ADD --keep-git-dir=true https://github.com/ggml-org/ggml.git#${GGML_VERSION} /src/ggml
 ADD --keep-git-dir=true https://github.com/ggml-org/llama.cpp.git#${LLAMA_VERSION} /src/llama.cpp
 ADD --keep-git-dir=true https://github.com/ggml-org/whisper.cpp.git#${WHISPER_VERSION} /src/whisper.cpp
 COPY scripts/build.sh /usr/local/sbin/build.sh
-RUN GGML_CUDA=${GGML_CUDA} GGML_VULKAN=${GGML_VULKAN} CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} \
+RUN GGML_CUDA=${GGML_CUDA} GGML_VULKAN=${GGML_VULKAN} \
+    CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} CPU_ARM_ARCH=${CPU_ARM_ARCH} \
     sh /usr/local/sbin/build.sh
 
 ###############################################################################
