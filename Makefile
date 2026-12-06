@@ -35,7 +35,10 @@ TAG             := $(VERSION)$(SUFFIX)
 IMAGE_DEV       := $(DOCKER_REGISTRY)/ggml-dev:$(TAG)-$(ARCH)
 IMAGE_RT        := $(DOCKER_REGISTRY)/ggml-rt:$(TAG)-$(ARCH)
 
-BUILD_ARGS := \
+# Extra flags for docker buildx build (e.g. --cache-from / --cache-to)
+DOCKER_BUILD_FLAGS ?=
+
+BUILD_ARGS := $(DOCKER_BUILD_FLAGS) \
   --platform linux/$(ARCH) \
   --build-arg BASE_IMAGE=$(BASE_IMAGE) \
   --build-arg PLATFORM=$(PLATFORM) \
