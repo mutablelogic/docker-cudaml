@@ -1,125 +1,76 @@
-# Paths to packages
-DOCKER=$(shell which docker)
-GIT=$(shell which git)
-GO=$(shell which go)
+# Upstream versions (ggml must match the ggml that llama.cpp is synced to,
+# see llama.cpp/scripts/sync-ggml.last)
+GGML_VERSION    ?= v1.2.0
+LLAMA_VERSION   ?= v1.1.1
+WHISPER_VERSION ?= v1.9.6
 
-# Other paths
-ROOT_PATH := $(CURDIR)
-BUILD_DIR := build
+# Platform: generic (amd64/arm64, CUDA + Vulkan) or jetson (arm64, L4T CUDA)
+PLATFORM ?= generic
+ARCH     ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
-# Set OS and Architecture
-ARCH ?= $(shell arch | tr A-Z a-z | sed 's/x86_64/amd64/' | sed 's/i386/amd64/' | sed 's/armv7l/arm/' | sed 's/aarch64/arm64/')
-OS ?= $(shell uname | tr A-Z a-z)
-VERSION ?= $(shell git describe --tags --always | sed 's/^v//')
-
-# Docker tags
-DOCKER_REGISTRY ?= ghcr.io/mutablelogic
-DOCKER_TAG_BASE_BUILD="${DOCKER_REGISTRY}/cuda-dev-${OS}-${ARCH}:${VERSION}"
-DOCKER_TAG_BASE_RUNTIME="${DOCKER_REGISTRY}/cuda-rt-${OS}-${ARCH}:${VERSION}"
-DOCKER_TAG_LLAMACPP="${DOCKER_REGISTRY}/llamacpp-${OS}-${ARCH}:${VERSION}"
-
-# ONNXRuntime flags 
-ONNXRUNTIME_FLAGS := --config Release --build_shared_lib
-
-# CUDA
-ifdef CUDA_HOME
-  GGML_CUDA := 1
-  ONNXRUNTIME_FLAGS += --use_cuda --cuda_home=${CUDA_HOME} --cudnn_home=${CUDA_HOME}
+ifeq ($(PLATFORM),jetson)
+  BASE_IMAGE         ?= ubuntu:22.04
+  CUDA_VERSION       ?= 12.6
+  L4T_VERSION        ?= r36.4
+  GGML_VULKAN        ?= OFF
+  CUDA_ARCHITECTURES ?= 87
+  SUFFIX             := -jetson
+else
+  BASE_IMAGE         ?= ubuntu:24.04
+  CUDA_VERSION       ?= 12.9
+  L4T_VERSION        ?= r36.4
+  GGML_VULKAN        ?= ON
+  CUDA_ARCHITECTURES ?=
+  SUFFIX             :=
 endif
 
-# Generate the pkg-config files
-generate: mkdir go-tidy
-	@echo "Generating pkg-config"
-	@PKG_CONFIG_PATH=${ROOT_PATH}/${BUILD_DIR} go generate ./sys/llamacpp
+# Image names: <registry>/ggml-{dev,rt}:<version>[-jetson]-<arch>
+DOCKER          ?= docker
+DOCKER_REGISTRY ?= ghcr.io/mutablelogic
+VERSION         ?= $(shell git describe --tags --always 2>/dev/null | sed 's/^v//')
+TAG             := $(VERSION)$(SUFFIX)
+IMAGE_DEV       := $(DOCKER_REGISTRY)/ggml-dev:$(TAG)-$(ARCH)
+IMAGE_RT        := $(DOCKER_REGISTRY)/ggml-rt:$(TAG)-$(ARCH)
 
-# Test llamacpp bindings
-test: generate llamacpp
-	@echo "Running tests (sys)"
-	@PKG_CONFIG_PATH=${ROOT_PATH}/${BUILD_DIR} ${GO} test -v ./sys/llamacpp/...
+BUILD_ARGS := \
+  --platform linux/$(ARCH) \
+  --build-arg BASE_IMAGE=$(BASE_IMAGE) \
+  --build-arg PLATFORM=$(PLATFORM) \
+  --build-arg CUDA_VERSION=$(CUDA_VERSION) \
+  --build-arg L4T_VERSION=$(L4T_VERSION) \
+  --build-arg GGML_VERSION=$(GGML_VERSION) \
+  --build-arg LLAMA_VERSION=$(LLAMA_VERSION) \
+  --build-arg WHISPER_VERSION=$(WHISPER_VERSION) \
+  --build-arg GGML_VULKAN=$(GGML_VULKAN) \
+  --build-arg CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES)
 
-# Base images for building and running CUDA containers
-docker-cuda: docker-dep
-	@echo "Building ${DOCKER_TAG_BASE_BUILD}"
-	@${DOCKER} build \
-	  --tag ${DOCKER_TAG_BASE_BUILD} \
-	  --build-arg ARCH=$(shell echo ${ARCH} | sed 's/amd64/x86_64/') \
-	  --build-arg TARGET=build \
-	  -f Dockerfile.cuda .
-	@echo "Building ${DOCKER_TAG_BASE_RUNTIME}"
-	@${DOCKER} build \
-	  --tag ${DOCKER_TAG_BASE_RUNTIME} \
-	  --build-arg ARCH=$(shell echo ${ARCH} | sed 's/amd64/x86_64/') \
-	  --build-arg TARGET=runtime \
-	  -f Dockerfile.cuda .
+.PHONY: all docker docker-dev docker-rt docker-push test info
 
-# Build docker container - assume we need to build the base images?
-docker-cuda-push: docker-cuda
-	@echo push docker images
-	@${DOCKER} push ${DOCKER_TAG_BASE_BUILD}
-	@${DOCKER} push ${DOCKER_TAG_BASE_RUNTIME}
+all: docker
 
-# Build llama libraries
-llamacpp: submodule-checkout
-	@echo "Building llamacpp"
-	@cd llama.cpp && make -j$(nproc) libllama.a libggml.a
+info:
+	@echo "PLATFORM=$(PLATFORM) ARCH=$(ARCH) BASE_IMAGE=$(BASE_IMAGE) CUDA=$(CUDA_VERSION)"
+	@echo "ggml=$(GGML_VERSION) llama.cpp=$(LLAMA_VERSION) whisper.cpp=$(WHISPER_VERSION)"
+	@echo "$(IMAGE_DEV)"
+	@echo "$(IMAGE_RT)"
 
-onnxruntime: submodule-checkout
-	@echo "Building onnxruntime"
-	@cd onnxruntime && ./build.sh \
-	  --parallel \
-	  --compile_no_warning_as_error \
-	  --skip_submodule_sync \
-	  ${ONNXRUNTIME_FLAGS}
+docker: docker-dev docker-rt
 
-# Push docker container
-docker-push: docker-dep 
-	@echo push docker images
-	@${DOCKER} push ${DOCKER_TAG_BASE_BUILD}
-	@${DOCKER} push ${DOCKER_TAG_BASE_RUNTIME}
-	@${DOCKER} push ${DOCKER_TAG_LLAMACPP}
+docker-dev:
+	$(DOCKER) buildx build $(BUILD_ARGS) --target dev --load --tag $(IMAGE_DEV) .
 
-# Update submodule to the latest version
-submodule-update: git-dep
-	@echo "Updating submodules"
-	@${GIT} submodule foreach git pull origin master
+docker-rt:
+	$(DOCKER) buildx build $(BUILD_ARGS) --target runtime --load --tag $(IMAGE_RT) .
 
-# Submodule checkout
-submodule-checkout: git-dep
-	@echo "Checking out submodules"
-	@${GIT} submodule update --init --remote
+docker-push: docker
+	$(DOCKER) push $(IMAGE_DEV)
+	$(DOCKER) push $(IMAGE_RT)
 
-# Submodule clean
-submodule-clean: git-dep
-	@echo "Cleaning submodules"
-	@${GIT} reset --hard
-	@${GIT} submodule sync --recursive
-	@${GIT} submodule update --init --force --recursive
-	@${GIT} clean -ffdx
-	@${GIT} submodule foreach --recursive git clean -ffdx	
-	
-# Make build directory
-mkdir:
-	@echo Mkdir ${BUILD_DIR}
-	@install -d ${BUILD_DIR}
-
-# go mod tidy
-go-tidy: go-dep
-	@echo Tidy
-	@go mod tidy
-
-# Clean
-clean: submodule-clean go-tidy
-	@echo "Cleaning"
-	@rm -rf ${BUILD_DIR}
-	
-# Check for docker
-docker-dep:
-	@test -f "${DOCKER}" && test -x "${DOCKER}"  || (echo "Missing docker binary" && exit 1)
-
-# Check for git
-git-dep:
-	@test -f "${GIT}" && test -x "${GIT}"  || (echo "Missing git binary" && exit 1)
-
-# Check for go
-go-dep:
-	@test -f "${GO}" && test -x "${GO}"  || (echo "Missing go binary" && exit 1)
+# Smoke test the runtime image: list the backends ggml can load on this host.
+# Pass GPU flags with DOCKER_RUN_FLAGS, e.g.
+#   DOCKER_RUN_FLAGS="--gpus all"          (NVIDIA)
+#   DOCKER_RUN_FLAGS="--runtime nvidia"    (Jetson)
+#   DOCKER_RUN_FLAGS="--device /dev/dri"   (Vulkan via Mesa)
+test:
+	$(DOCKER) run --rm $(DOCKER_RUN_FLAGS) $(IMAGE_RT) llama-cli --list-devices
+	$(DOCKER) run --rm $(DOCKER_RUN_FLAGS) $(IMAGE_RT) whisper-cli --help > /dev/null
