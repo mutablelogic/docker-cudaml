@@ -1,19 +1,71 @@
 # docker-cudaml
 
-Repository which has some base images for running CUDA and cuDNN on Intel and ARM architectures.
+Docker images with [ggml](https://github.com/ggml-org/ggml),
+[llama.cpp](https://github.com/ggml-org/llama.cpp) and
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) compiled against a single shared ggml,
+for Linux amd64, arm64 and NVIDIA Jetson.
 
-## CUDA Images
+ggml is built with dynamically loaded backends (`GGML_BACKEND_DL`), so one image picks the best
+backend at runtime: the CPU variant that matches the host (AVX2, AVX-512, ARM dotprod, SVE, ...),
+CUDA when an NVIDIA GPU is present, and Vulkan for other GPUs.
 
-If you want to use an NVIDIA GPU, You can use the following two images as the basis for your own images:
+## Images
 
-* `ghcr.io/mutablelogic/cuda-dev:1.0.2` - This image is based on Ubuntu 22.04 and includes the 12.6 CUDA toolkit and compiler build tools
-* `ghcr.io/mutablelogic/cuda-rt:1.0.2` - This image is based on Ubuntu 22.04 and includes the 12.6 CUDA runtime libraries.
+| Image | Platforms | Base | Backends |
+|-------|-----------|------|----------|
+| `ghcr.io/mutablelogic/ggml-rt:<version>` | linux/amd64, linux/arm64 | Ubuntu 24.04, CUDA 12.9 | CPU, CUDA, Vulkan |
+| `ghcr.io/mutablelogic/ggml-dev:<version>` | linux/amd64, linux/arm64 | Ubuntu 24.04, CUDA 12.9 | CPU, CUDA, Vulkan |
+| `ghcr.io/mutablelogic/ggml-rt:<version>-jetson` | linux/arm64 | Ubuntu 22.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
+| `ghcr.io/mutablelogic/ggml-dev:<version>-jetson` | linux/arm64 | Ubuntu 22.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
 
-When running a runtime container, then install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) first. Then you can run the container with the following command:
+* **`ggml-rt`** contains the shared libraries and tools (`llama-server`, `llama-cli`, `whisper-cli`,
+  `whisper-server`, ...) in `/opt/ggml`.
+* **`ggml-dev`** adds the compiler toolchain, CUDA toolkit, headers and pkg-config files
+  (`PKG_CONFIG_PATH=/opt/ggml/lib/pkgconfig`), for building your own software on top.
+
+CUDA 12.9 runs on NVIDIA drivers 525 and newer. The arm64 image targets server-class GPUs
+(Grace Hopper, Grace Blackwell, DGX Spark); Jetson devices need the `-jetson` image.
+
+## Running
+
+NVIDIA GPU (requires the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)):
 
 ```bash
-docker run \
-  --name <name> --rm \
-  --runtime nvidia --gpus all 
-  <image> <arguments>
+docker run --rm --gpus all ghcr.io/mutablelogic/ggml-rt:<version> llama-cli --list-devices
 ```
+
+Jetson (JetPack 6):
+
+```bash
+docker run --rm --runtime nvidia ghcr.io/mutablelogic/ggml-rt:<version>-jetson llama-cli --list-devices
+```
+
+Vulkan on AMD or Intel GPUs (Mesa drivers are included in the image):
+
+```bash
+docker run --rm --device /dev/dri ghcr.io/mutablelogic/ggml-rt:<version> llama-cli --list-devices
+```
+
+Serving a model:
+
+```bash
+docker run --rm --gpus all -p 8080:8080 -v $HOME/models:/models \
+  ghcr.io/mutablelogic/ggml-rt:<version> \
+  llama-server -m /models/model.gguf --host 0.0.0.0 --port 8080
+```
+
+## Building
+
+Upstream versions are pinned at the top of the [Makefile](Makefile). The ggml version must match
+the ggml that llama.cpp was synced to (`scripts/sync-ggml.last` in llama.cpp).
+
+```bash
+make docker                       # dev + runtime images for this machine's architecture
+make docker PLATFORM=jetson       # Jetson images (on an arm64 host)
+make docker CUDA_ARCHITECTURES=89 # faster local build for a single GPU architecture
+make test DOCKER_RUN_FLAGS="--gpus all"
+```
+
+The GitHub Actions workflow builds each architecture on a native runner. On pull requests it
+only builds; on a release (or manual run) it pushes the images and creates the multi-arch
+manifests.
