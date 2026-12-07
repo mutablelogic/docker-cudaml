@@ -23,6 +23,9 @@ CUDA when an NVIDIA GPU is present, and Vulkan for other GPUs.
 * **`ggml-dev`** adds the compiler toolchain, CUDA toolkit, headers and pkg-config files
   (`PKG_CONFIG_PATH=/opt/ggml/lib/pkgconfig`), for building your own software on top.
 
+The CUDA images also include cuDNN 9 (9.3 on Jetson), for ONNX Runtime's CUDA execution provider.
+It adds about 1 GB.
+
 CUDA 12.9 runs on NVIDIA drivers 525 and newer. The arm64 image targets server-class GPUs
 (Grace Hopper, Grace Blackwell, DGX Spark); Jetson devices need the `-jetson` image.
 

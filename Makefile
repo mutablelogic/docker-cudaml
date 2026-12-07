@@ -48,8 +48,8 @@ BUILD_ARGS := $(DOCKER_BUILD_FLAGS) \
   --build-arg LLAMA_VERSION=$(LLAMA_VERSION) \
   --build-arg WHISPER_VERSION=$(WHISPER_VERSION) \
   --build-arg GGML_VULKAN=$(GGML_VULKAN) \
-  --build-arg CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES) \
-  --build-arg CPU_ARM_ARCH=$(CPU_ARM_ARCH)
+  --build-arg "CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES)" \
+  --build-arg "CPU_ARM_ARCH=$(CPU_ARM_ARCH)"
 
 .PHONY: all docker docker-dev docker-rt docker-push test info
 
