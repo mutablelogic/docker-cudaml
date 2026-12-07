@@ -9,12 +9,12 @@ PLATFORM ?= generic
 ARCH     ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
 ifeq ($(PLATFORM),jetson)
-  BASE_IMAGE         ?= ubuntu:22.04
+  BASE_IMAGE         ?= ubuntu:24.04
   CUDA_VERSION       ?= 12.6
   L4T_VERSION        ?= r36.4
   GGML_VULKAN        ?= OFF
   CUDA_ARCHITECTURES ?= 87
-  # Orin CPU is Cortex-A78AE; GCC 11 on 22.04 can't build the armv9 variants
+  # Orin CPU is Cortex-A78AE; one variant, built with GCC 13 (nvcc 12.6 rejects GCC 14)
   CPU_ARM_ARCH       ?= armv8.2-a+dotprod+fp16
   SUFFIX             := -jetson
 else
@@ -27,13 +27,13 @@ else
   SUFFIX             :=
 endif
 
-# Image names: <registry>/ggml-{dev,rt}:<version>[-jetson]-<arch>
+# Image names: <registry>/ml-{dev,rt}:<version>[-jetson]-<arch>
 DOCKER          ?= docker
 DOCKER_REGISTRY ?= ghcr.io/mutablelogic
 VERSION         ?= $(shell git describe --tags --always 2>/dev/null | sed 's/^v//')
 TAG             := $(VERSION)$(SUFFIX)
-IMAGE_DEV       := $(DOCKER_REGISTRY)/ggml-dev:$(TAG)-$(ARCH)
-IMAGE_RT        := $(DOCKER_REGISTRY)/ggml-rt:$(TAG)-$(ARCH)
+IMAGE_DEV       := $(DOCKER_REGISTRY)/ml-dev:$(TAG)-$(ARCH)
+IMAGE_RT        := $(DOCKER_REGISTRY)/ml-rt:$(TAG)-$(ARCH)
 
 # Extra flags for docker buildx build (e.g. --cache-from / --cache-to)
 DOCKER_BUILD_FLAGS ?=
