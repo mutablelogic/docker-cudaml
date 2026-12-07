@@ -13,9 +13,9 @@ ifeq ($(PLATFORM),jetson)
   CUDA_VERSION       ?= 12.6
   L4T_VERSION        ?= r36.4
   IMAGE_GGML_VULKAN  ?= OFF
-  CUDA_ARCHITECTURES ?= 87
+  IMAGE_CUDA_ARCHITECTURES ?= 87
   # Orin CPU is Cortex-A78AE; one variant, built with GCC 13 (nvcc 12.6 rejects GCC 14)
-  CPU_ARM_ARCH       ?= armv8.2-a+dotprod+fp16
+  IMAGE_CPU_ARM_ARCH       ?= armv8.2-a+dotprod+fp16
   SUFFIX             := -jetson
 else
   BASE_IMAGE         ?= ubuntu:24.04
@@ -25,12 +25,12 @@ else
   ifeq ($(ARCH),amd64)
     # Device code for Turing to consumer Blackwell, so these run on any
     # 12.x driver without a JIT; 90 PTX covers newer GPUs (driver >= 575)
-    CUDA_ARCHITECTURES ?= 75-real;80-real;86-real;89-real;90-real;120a-real;90-virtual
+    IMAGE_CUDA_ARCHITECTURES ?= 75-real;80-real;86-real;89-real;90-real;120a-real;90-virtual
   else
     # ggml's default list (Grace Hopper, Blackwell, DGX Spark)
-    CUDA_ARCHITECTURES ?=
+    IMAGE_CUDA_ARCHITECTURES ?=
   endif
-  CPU_ARM_ARCH       ?=
+  IMAGE_CPU_ARM_ARCH       ?=
   SUFFIX             :=
 endif
 
@@ -55,8 +55,8 @@ BUILD_ARGS := $(DOCKER_BUILD_FLAGS) \
   --build-arg LLAMA_VERSION=$(LLAMA_VERSION) \
   --build-arg WHISPER_VERSION=$(WHISPER_VERSION) \
   --build-arg GGML_VULKAN=$(IMAGE_GGML_VULKAN) \
-  --build-arg "CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES)" \
-  --build-arg "CPU_ARM_ARCH=$(CPU_ARM_ARCH)"
+  --build-arg "CUDA_ARCHITECTURES=$(or $(CUDA_ARCHITECTURES),$(IMAGE_CUDA_ARCHITECTURES))" \
+  --build-arg "CPU_ARM_ARCH=$(or $(CPU_ARM_ARCH),$(IMAGE_CPU_ARM_ARCH))"
 
 .PHONY: all docker docker-dev docker-rt docker-push test info ggml llama whisper install clean
 
@@ -136,14 +136,21 @@ else
 endif
 LLAMA_OPENSSL ?= $(if $(shell pkg-config --exists openssl && echo y),ON,OFF)
 
+# The image's CUDA architectures and CPU variant (above) are for Docker builds
+# only: native builds take ggml's defaults for the installed toolkit
+CUDA_ARCHITECTURES ?=
+CPU_ARM_ARCH       ?=
+
 # One CPU backend for CPU_ARM_ARCH, or every variant when backends are
-# loaded at runtime and the build isn't native
+# loaded at runtime and the build isn't native. Settings which aren't given
+# are removed from the CMake cache (-U), so a rebuild with other options
+# doesn't keep them
 ifneq ($(CPU_ARM_ARCH),)
   GGML_CPU_FLAGS := -DGGML_CPU_ALL_VARIANTS=OFF -DGGML_CPU_ARM_ARCH=$(CPU_ARM_ARCH)
 else ifeq ($(GGML_BACKEND_DL)$(GGML_NATIVE),ONOFF)
-  GGML_CPU_FLAGS := -DGGML_CPU_ALL_VARIANTS=ON
+  GGML_CPU_FLAGS := -DGGML_CPU_ALL_VARIANTS=ON -UGGML_CPU_ARM_ARCH
 else
-  GGML_CPU_FLAGS := -DGGML_CPU_ALL_VARIANTS=OFF
+  GGML_CPU_FLAGS := -DGGML_CPU_ALL_VARIANTS=OFF -UGGML_CPU_ARM_ARCH
 endif
 
 CMAKE_FLAGS := \
@@ -158,9 +165,9 @@ CMAKE_FLAGS := \
 GGML_FLAGS := $(GGML_CPU_FLAGS) \
   -DGGML_NATIVE=$(GGML_NATIVE) \
   -DGGML_BACKEND_DL=$(GGML_BACKEND_DL) \
-  $(if $(filter ON,$(GGML_BACKEND_DL)),-DGGML_BACKEND_DIR=$(PREFIX)/lib/ggml) \
+  $(if $(filter ON,$(GGML_BACKEND_DL)),-DGGML_BACKEND_DIR=$(PREFIX)/lib/ggml,-UGGML_BACKEND_DIR) \
   -DGGML_CUDA=$(GGML_CUDA) \
-  $(if $(and $(filter ON,$(GGML_CUDA)),$(CUDA_ARCHITECTURES)),"-DCMAKE_CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES)") \
+  $(if $(and $(filter ON,$(GGML_CUDA)),$(CUDA_ARCHITECTURES)),"-DCMAKE_CUDA_ARCHITECTURES=$(CUDA_ARCHITECTURES)",-UCMAKE_CUDA_ARCHITECTURES) \
   -DGGML_VULKAN=$(GGML_VULKAN) \
   -DGGML_METAL=$(GGML_METAL) \
   $(if $(filter ON,$(GGML_METAL)),-DGGML_METAL_EMBED_LIBRARY=ON) \
@@ -202,7 +209,7 @@ install:
 	@test -f $(BUILD)/ggml/CMakeCache.txt || { echo "Nothing built: run make ggml, llama or whisper first" >&2; exit 1; }
 	@for p in ggml llama whisper; do \
 	  test -f $(BUILD)/$$p/CMakeCache.txt || continue; \
-	  grep -qx 'CMAKE_INSTALL_PREFIX:PATH=$(PREFIX)' $(BUILD)/$$p/CMakeCache.txt || { \
+	  grep -qxF 'CMAKE_INSTALL_PREFIX:PATH=$(PREFIX)' $(BUILD)/$$p/CMakeCache.txt || { \
 	    echo "$$p was built for another PREFIX: build it again with PREFIX=$(PREFIX)" >&2; exit 1; }; \
 	done
 	@for p in ggml llama whisper; do \
