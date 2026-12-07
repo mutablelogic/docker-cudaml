@@ -26,7 +26,9 @@ CUDA when an NVIDIA GPU is present, and Vulkan for other GPUs.
 The CUDA images also include cuDNN 9 (9.3 on Jetson), for ONNX Runtime's CUDA execution provider.
 It adds about 1 GB.
 
-CUDA 12.9 runs on NVIDIA drivers 525 and newer. The arm64 image targets server-class GPUs
+The amd64 image has CUDA device code for Turing to consumer Blackwell (sm_75, 80, 86, 89, 90, 120),
+which runs on NVIDIA drivers 525 and newer. Other GPUs JIT-compile PTX on first use and need
+driver 575 or newer. The arm64 image targets server-class GPUs
 (Grace Hopper, Grace Blackwell, DGX Spark); Jetson devices need the `-jetson` image.
 
 ## Running
