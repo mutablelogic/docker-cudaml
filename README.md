@@ -23,9 +23,6 @@ CUDA when an NVIDIA GPU is present, and Vulkan for other GPUs.
 * **`ml-dev`** adds the compiler toolchain, CUDA toolkit, headers and pkg-config files
   (`PKG_CONFIG_PATH=/opt/ggml/lib/pkgconfig`), for building your own software on top.
 
-The CUDA images also include cuDNN 9 (9.3 on Jetson), for ONNX Runtime's CUDA execution provider.
-It adds about 1 GB.
-
 The amd64 image has CUDA device code for Turing to consumer Blackwell (sm_75, 80, 86, 89, 90, 120),
 which runs on NVIDIA drivers 525 and newer. Other GPUs JIT-compile PTX on first use and need
 driver 575 or newer. The arm64 image targets server-class GPUs
@@ -70,6 +67,29 @@ make docker PLATFORM=jetson       # Jetson images (on an arm64 host)
 make docker CUDA_ARCHITECTURES=89 # faster local build for a single GPU architecture
 make test DOCKER_RUN_FLAGS="--gpus all"
 ```
+
+### Without Docker
+
+The same Makefile builds the libraries on the host (Linux or macOS), for example from a
+submodule of this repository. It needs CMake, git, pkg-config and a C++ compiler.
+
+```bash
+make ggml whisper PREFIX=$HOME/.local   # or: make ggml llama whisper
+make install PREFIX=$HOME/.local
+pkg-config --cflags --libs whisper      # with PKG_CONFIG_PATH=$HOME/.local/lib/pkgconfig
+```
+
+* `make install` puts headers, shared libraries, `ggml.pc`, `llama.pc`, `whisper.pc` and CMake
+  package files under `PREFIX` (default `/opt/ggml`). Build and install with the same `PREFIX`.
+* Sources are cloned at the pinned versions into `build/src`; `make clean` removes `build/`.
+* Linux: CUDA is built if `nvcc` is found, Vulkan if `glslc` and the Vulkan headers are, with
+  backends loaded at runtime and every CPU variant. macOS: Metal and the native CPU.
+* Override with `GGML_CUDA`, `GGML_VULKAN`, `GGML_METAL`, `GGML_NATIVE`, `GGML_BACKEND_DL`,
+  `CUDA_ARCHITECTURES` or `CPU_ARM_ARCH` (each `ON`/`OFF` except the last two).
+* Programs linking the libraries need `PREFIX/lib` on their library path (an rpath, or
+  `ldconfig` on Linux). On macOS the libraries' install names already point there.
+
+The Docker images are built with these targets too.
 
 The GitHub Actions workflow builds each architecture on a native runner. On pull requests it
 only builds; on a release (or manual run) it pushes the images and creates the multi-arch
