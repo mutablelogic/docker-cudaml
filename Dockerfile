@@ -3,7 +3,7 @@
 # ggml + llama.cpp + whisper.cpp with dynamically loaded backends.
 #
 #   generic (amd64, arm64): ubuntu:24.04, CPU variants + CUDA + Vulkan
-#   jetson  (arm64):        ubuntu:22.04, CPU variants + CUDA (L4T / JetPack 6)
+#   jetson  (arm64):        ubuntu:24.04, single CPU variant + CUDA (L4T / JetPack 6)
 #
 # Targets:
 #   dev      toolchain + headers + libraries, for building things on top

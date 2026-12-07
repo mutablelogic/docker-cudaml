@@ -57,8 +57,9 @@ dev)
         cuda-nvcc-${CUDA_PKG} cuda-cudart-dev-${CUDA_PKG} libcublas-dev-${CUDA_PKG}
         cuda-nvml-dev-${CUDA_PKG} libcudnn9-dev-cuda-${CUDA_MAJOR}"
   [ "${PLATFORM}" = "generic" ] && PKGS="${PKGS} libvulkan-dev glslc spirv-headers mesa-vulkan-drivers"
-  # GCC 14 is needed for the armv9.2 SME CPU variant (also used for nvcc host code)
-  [ "${VERSION_ID}" = "24.04" ] && PKGS="${PKGS} gcc-14 g++-14"
+  # GCC 14 is needed for the armv9.2 SME CPU variant (also used for nvcc host
+  # code). Not on Jetson: it builds one CPU variant, and nvcc 12.6 rejects GCC 14.
+  [ "${PLATFORM}" = "generic" ] && [ "${VERSION_ID}" = "24.04" ] && PKGS="${PKGS} gcc-14 g++-14"
   ;;
 runtime)
   # Only the CUDA libraries ggml-cuda links against (cudart, cublas, cublasLt),

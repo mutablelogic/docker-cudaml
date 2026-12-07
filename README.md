@@ -13,14 +13,14 @@ CUDA when an NVIDIA GPU is present, and Vulkan for other GPUs.
 
 | Image | Platforms | Base | Backends |
 |-------|-----------|------|----------|
-| `ghcr.io/mutablelogic/ggml-rt:<version>` | linux/amd64, linux/arm64 | Ubuntu 24.04, CUDA 12.9 | CPU, CUDA, Vulkan |
-| `ghcr.io/mutablelogic/ggml-dev:<version>` | linux/amd64, linux/arm64 | Ubuntu 24.04, CUDA 12.9 | CPU, CUDA, Vulkan |
-| `ghcr.io/mutablelogic/ggml-rt:<version>-jetson` | linux/arm64 | Ubuntu 22.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
-| `ghcr.io/mutablelogic/ggml-dev:<version>-jetson` | linux/arm64 | Ubuntu 22.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
+| `ghcr.io/mutablelogic/ml-rt:<version>` | linux/amd64, linux/arm64 | Ubuntu 24.04, CUDA 12.9 | CPU, CUDA, Vulkan |
+| `ghcr.io/mutablelogic/ml-dev:<version>` | linux/amd64, linux/arm64 | Ubuntu 24.04, CUDA 12.9 | CPU, CUDA, Vulkan |
+| `ghcr.io/mutablelogic/ml-rt:<version>-jetson` | linux/arm64 | Ubuntu 24.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
+| `ghcr.io/mutablelogic/ml-dev:<version>-jetson` | linux/arm64 | Ubuntu 24.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
 
-* **`ggml-rt`** contains the shared libraries and tools (`llama-server`, `llama-cli`, `whisper-cli`,
+* **`ml-rt`** contains the shared libraries and tools (`llama-server`, `llama-cli`, `whisper-cli`,
   `whisper-server`, ...) in `/opt/ggml`.
-* **`ggml-dev`** adds the compiler toolchain, CUDA toolkit, headers and pkg-config files
+* **`ml-dev`** adds the compiler toolchain, CUDA toolkit, headers and pkg-config files
   (`PKG_CONFIG_PATH=/opt/ggml/lib/pkgconfig`), for building your own software on top.
 
 The CUDA images also include cuDNN 9 (9.3 on Jetson), for ONNX Runtime's CUDA execution provider.
@@ -34,26 +34,26 @@ CUDA 12.9 runs on NVIDIA drivers 525 and newer. The arm64 image targets server-c
 NVIDIA GPU (requires the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)):
 
 ```bash
-docker run --rm --gpus all ghcr.io/mutablelogic/ggml-rt:<version> llama-cli --list-devices
+docker run --rm --gpus all ghcr.io/mutablelogic/ml-rt:<version> llama-cli --list-devices
 ```
 
 Jetson (JetPack 6):
 
 ```bash
-docker run --rm --runtime nvidia ghcr.io/mutablelogic/ggml-rt:<version>-jetson llama-cli --list-devices
+docker run --rm --runtime nvidia ghcr.io/mutablelogic/ml-rt:<version>-jetson llama-cli --list-devices
 ```
 
 Vulkan on AMD or Intel GPUs (Mesa drivers are included in the image):
 
 ```bash
-docker run --rm --device /dev/dri ghcr.io/mutablelogic/ggml-rt:<version> llama-cli --list-devices
+docker run --rm --device /dev/dri ghcr.io/mutablelogic/ml-rt:<version> llama-cli --list-devices
 ```
 
 Serving a model:
 
 ```bash
 docker run --rm --gpus all -p 8080:8080 -v $HOME/models:/models \
-  ghcr.io/mutablelogic/ggml-rt:<version> \
+  ghcr.io/mutablelogic/ml-rt:<version> \
   llama-server -m /models/model.gguf --host 0.0.0.0 --port 8080
 ```
 

@@ -62,7 +62,7 @@ jobs:
         run: |
           # Layer cache in the registry; pull requests and releases use separate
           # caches since they build different CUDA architectures
-          CACHE="${DOCKER_REGISTRY}/ggml-cache:${{ matrix.platform }}-${{ matrix.arch }}"
+          CACHE="${DOCKER_REGISTRY}/ml-cache:${{ matrix.platform }}-${{ matrix.arch }}"
           EXTRA=""
           if [ "${IS_PR}" = "true" ]; then
             CACHE="${CACHE}-pr"
@@ -84,7 +84,7 @@ jobs:
     if: github.event_name != 'pull_request'
     strategy:
       matrix:
-        image: [ ggml-dev, ggml-rt ]
+        image: [ ml-dev, ml-rt ]
     runs-on: ubuntu-latest
     permissions:
       packages: write
