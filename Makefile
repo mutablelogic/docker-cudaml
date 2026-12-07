@@ -22,7 +22,14 @@ else
   CUDA_VERSION       ?= 12.9
   L4T_VERSION        ?= r36.4
   GGML_VULKAN        ?= ON
-  CUDA_ARCHITECTURES ?=
+  ifeq ($(ARCH),amd64)
+    # Device code for Turing to consumer Blackwell, so these run on any
+    # 12.x driver without a JIT; 90 PTX covers newer GPUs (driver >= 575)
+    CUDA_ARCHITECTURES ?= 75-real;80-real;86-real;89-real;90-real;120a-real;90-virtual
+  else
+    # ggml's default list (Grace Hopper, Blackwell, DGX Spark)
+    CUDA_ARCHITECTURES ?=
+  endif
   CPU_ARM_ARCH       ?=
   SUFFIX             :=
 endif

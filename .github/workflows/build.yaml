@@ -11,6 +11,11 @@ on:
         description: 'Image tag (defaults to git describe)'
         required: false
         type: string
+# A new commit on a pull request cancels its older build; releases and manual
+# runs on the same ref wait for the running one instead
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   DOCKER_REGISTRY: ghcr.io/${{ github.repository_owner }}
   IS_PR: ${{ github.event_name == 'pull_request' }}
