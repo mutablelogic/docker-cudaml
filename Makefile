@@ -204,7 +204,15 @@ whisper: ggml $(SRC)/whisper.cpp-$(WHISPER_VERSION)
 	  -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=ON
 	$(CMAKE) --build $(BUILD)/whisper -j $(JOBS)
 
-# Install what has been built, refusing a PREFIX it wasn't built for
+# A pkg-config file for a library llama.cpp installs without one:
+# $(call pc,name,description,libs,include subdirectory)
+pc = printf '%s\n' 'prefix=$(PREFIX)' 'libdir=$${prefix}/lib' 'includedir=$${prefix}/include' '' \
+  'Name: $(1)' 'Description: $(2)' 'Version: $(LLAMA_VERSION:v%=%)' 'Requires: llama' \
+  'Libs: -L$${libdir} $(3)' 'Cflags: -I$${includedir}$(4)'
+
+# Install what has been built, refusing a PREFIX it wasn't built for. llama.cpp's
+# common library (chat templates, the tts prompt) is installed with its headers
+# in include/llama-common: it has no stable API, so use it at the pinned version
 install:
 	@test -f $(BUILD)/ggml/CMakeCache.txt || { echo "Nothing built: run make ggml, llama or whisper first" >&2; exit 1; }
 	@for p in ggml llama whisper; do \
@@ -217,6 +225,13 @@ install:
 	  echo ">>> installing $$p to $(PREFIX)"; \
 	  $(CMAKE) --install $(BUILD)/$$p > /dev/null || exit 1; \
 	done
+	@test -f $(BUILD)/llama/CMakeCache.txt || exit 0; \
+	  echo ">>> installing llama.cpp's common headers, mtmd.pc and llama-common.pc"; \
+	  install -d $(PREFIX)/include/llama-common/jinja $(PREFIX)/lib/pkgconfig && \
+	  install -m 644 $(SRC)/llama.cpp-$(LLAMA_VERSION)/common/*.h $(PREFIX)/include/llama-common/ && \
+	  install -m 644 $(SRC)/llama.cpp-$(LLAMA_VERSION)/common/jinja/*.h $(PREFIX)/include/llama-common/jinja/ && \
+	  $(call pc,mtmd,llama.cpp multimodal and audio generation,-lmtmd,) > $(PREFIX)/lib/pkgconfig/mtmd.pc && \
+	  $(call pc,llama-common,llama.cpp common library (no stable API),-lllama-common,/llama-common) > $(PREFIX)/lib/pkgconfig/llama-common.pc
 
 clean:
 	rm -rf $(BUILD)
