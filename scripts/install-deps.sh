@@ -13,6 +13,7 @@ MODE="${1:?usage: install-deps.sh dev|runtime}"
 PLATFORM="${PLATFORM:-generic}"
 CUDA_VERSION="${CUDA_VERSION:?CUDA_VERSION must be set}"
 CUDA_PKG="$(echo "${CUDA_VERSION}" | tr . -)"
+CUDA_MAJOR="${CUDA_VERSION%%.*}"
 ARCH="$(dpkg --print-architecture)"
 . /etc/os-release
 export DEBIAN_FRONTEND=noninteractive
@@ -54,15 +55,17 @@ case "${MODE}" in
 dev)
   PKGS="build-essential cmake ninja-build git pkg-config libssl-dev
         cuda-nvcc-${CUDA_PKG} cuda-cudart-dev-${CUDA_PKG} libcublas-dev-${CUDA_PKG}
-        cuda-nvml-dev-${CUDA_PKG}"
-  [ "${PLATFORM}" = "generic" ] && PKGS="${PKGS} libvulkan-dev glslc spirv-headers"
+        cuda-nvml-dev-${CUDA_PKG} libcudnn9-dev-cuda-${CUDA_MAJOR}"
+  [ "${PLATFORM}" = "generic" ] && PKGS="${PKGS} libvulkan-dev glslc spirv-headers mesa-vulkan-drivers"
   # GCC 14 is needed for the armv9.2 SME CPU variant (also used for nvcc host code)
   [ "${VERSION_ID}" = "24.04" ] && PKGS="${PKGS} gcc-14 g++-14"
   ;;
 runtime)
-  # Only the CUDA libraries ggml-cuda links against (cudart, cublas, cublasLt);
-  # libcuda.so itself is injected from the host by the NVIDIA container runtime.
-  PKGS="libgomp1 ${LIBSSL} cuda-cudart-${CUDA_PKG} libcublas-${CUDA_PKG}"
+  # Only the CUDA libraries ggml-cuda links against (cudart, cublas, cublasLt),
+  # plus cuDNN for ONNX Runtime's CUDA execution provider; libcuda.so itself
+  # is injected from the host by the NVIDIA container runtime.
+  PKGS="libgomp1 ${LIBSSL} cuda-cudart-${CUDA_PKG} libcublas-${CUDA_PKG}
+        libcudnn9-cuda-${CUDA_MAJOR}"
   [ "${PLATFORM}" = "generic" ] && PKGS="${PKGS} libvulkan1 mesa-vulkan-drivers"
   ;;
 *)
