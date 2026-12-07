@@ -204,7 +204,21 @@ whisper: ggml $(SRC)/whisper.cpp-$(WHISPER_VERSION)
 	  -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=ON
 	$(CMAKE) --build $(BUILD)/whisper -j $(JOBS)
 
-# Install what has been built, refusing a PREFIX it wasn't built for
+# A pkg-config file for a library llama.cpp installs without one, at the
+# version in the shell variable $ver: $(call pc,name,description,libs,include subdirectory)
+pc = printf '%s\n' 'prefix=$(PREFIX)' 'libdir=$${prefix}/lib' 'includedir=$${prefix}/include' '' \
+  'Name: $(1)' 'Description: $(2)' "Version: $$ver" 'Requires: llama' \
+  'Libs: -L$${libdir} $(3)' 'Cflags: -I$${includedir}$(4)'
+
+# Headers of llama.cpp's common library which aren't installed: they are only
+# used inside it, and depend on its build (subproc.h changes layout with
+# LLAMA_SUBPROCESS) or on vendored headers (http.h needs cpp-httplib)
+COMMON_PRIVATE_HEADERS := http.h subproc.h
+
+# Install what has been built, refusing a PREFIX it wasn't built for. llama.cpp's
+# common library (chat templates, the tts prompt) is installed with its headers
+# in include/llama-common, from the source tree and at the version llama was
+# configured with: it has no stable API. DESTDIR stages the install.
 install:
 	@test -f $(BUILD)/ggml/CMakeCache.txt || { echo "Nothing built: run make ggml, llama or whisper first" >&2; exit 1; }
 	@for p in ggml llama whisper; do \
@@ -217,6 +231,20 @@ install:
 	  echo ">>> installing $$p to $(PREFIX)"; \
 	  $(CMAKE) --install $(BUILD)/$$p > /dev/null || exit 1; \
 	done
+	@test -f $(BUILD)/llama/CMakeCache.txt || exit 0; \
+	  src=$$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' $(BUILD)/llama/CMakeCache.txt); \
+	  ver=$$(sed -n 's/^Version: //p' $(BUILD)/llama/llama.pc); \
+	  dest="$(DESTDIR)$(PREFIX)"; \
+	  test -d "$$src/common" -a -n "$$ver" || { echo "llama's build has no source tree or version: build it again" >&2; exit 1; }; \
+	  echo ">>> installing llama.cpp's common headers, mtmd.pc and llama-common.pc"; \
+	  install -d "$$dest/include/llama-common/jinja" "$$dest/lib/pkgconfig" || exit 1; \
+	  for h in "$$src"/common/*.h; do \
+	    case " $(COMMON_PRIVATE_HEADERS) " in *" $${h##*/} "*) continue ;; esac; \
+	    install -m 644 "$$h" "$$dest/include/llama-common/" || exit 1; \
+	  done; \
+	  install -m 644 "$$src"/common/jinja/*.h "$$dest/include/llama-common/jinja/" && \
+	  $(call pc,mtmd,llama.cpp multimodal and audio generation,-lmtmd,) > "$$dest/lib/pkgconfig/mtmd.pc" && \
+	  $(call pc,llama-common,llama.cpp common library (no stable API),-lllama-common,/llama-common) > "$$dest/lib/pkgconfig/llama-common.pc"
 
 clean:
 	rm -rf $(BUILD)
