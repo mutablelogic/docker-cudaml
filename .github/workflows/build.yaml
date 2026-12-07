@@ -21,7 +21,7 @@ jobs:
     outputs:
       version: ${{ steps.var.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: var
@@ -47,13 +47,13 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
           df -h /
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -62,7 +62,7 @@ jobs:
         run: |
           # Layer cache in the registry; pull requests and releases use separate
           # caches since they build different CUDA architectures
-          CACHE="${DOCKER_REGISTRY}/ggml-cache:${{ matrix.platform }}-${{ matrix.arch }}"
+          CACHE="${DOCKER_REGISTRY}/ml-cache:${{ matrix.platform }}-${{ matrix.arch }}"
           EXTRA=""
           if [ "${IS_PR}" = "true" ]; then
             CACHE="${CACHE}-pr"
@@ -84,13 +84,13 @@ jobs:
     if: github.event_name != 'pull_request'
     strategy:
       matrix:
-        image: [ ggml-dev, ggml-rt ]
+        image: [ ml-dev, ml-rt ]
     runs-on: ubuntu-latest
     permissions:
       packages: write
     steps:
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
