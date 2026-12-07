@@ -3,7 +3,8 @@
 Docker images with [ggml](https://github.com/ggml-org/ggml),
 [llama.cpp](https://github.com/ggml-org/llama.cpp) and
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) compiled against a single shared ggml,
-for Linux amd64, arm64 and NVIDIA Jetson.
+for Linux amd64, arm64 and NVIDIA Jetson. llama.cpp includes libmtmd, for multimodal input and
+text-to-speech.
 
 ggml is built with dynamically loaded backends (`GGML_BACKEND_DL`), so one image picks the best
 backend at runtime: the CPU variant that matches the host (AVX2, AVX-512, ARM dotprod, SVE, ...),
@@ -18,9 +19,9 @@ CUDA when an NVIDIA GPU is present, and Vulkan for other GPUs.
 | `ghcr.io/mutablelogic/ml-rt:<version>-jetson` | linux/arm64 | Ubuntu 24.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
 | `ghcr.io/mutablelogic/ml-dev:<version>-jetson` | linux/arm64 | Ubuntu 24.04, CUDA 12.6 (JetPack 6) | CPU, CUDA |
 
-* **`ml-rt`** contains the shared libraries and tools (`llama-server`, `llama-cli`, `whisper-cli`,
+- **`ml-rt`** contains the shared libraries and tools (`llama-server`, `llama-cli`, `whisper-cli`,
   `whisper-server`, ...) in `/opt/ggml`.
-* **`ml-dev`** adds the compiler toolchain, CUDA toolkit, headers and pkg-config files
+- **`ml-dev`** adds the compiler toolchain, CUDA toolkit, headers and pkg-config files
   (`PKG_CONFIG_PATH=/opt/ggml/lib/pkgconfig`), for building your own software on top.
 
 The amd64 image has CUDA device code for Turing to consumer Blackwell (sm_75, 80, 86, 89, 90, 120),
@@ -79,14 +80,18 @@ make install PREFIX=$HOME/.local
 pkg-config --cflags --libs whisper      # with PKG_CONFIG_PATH=$HOME/.local/lib/pkgconfig
 ```
 
-* `make install` puts headers, shared libraries, `ggml.pc`, `llama.pc`, `whisper.pc` and CMake
-  package files under `PREFIX` (default `/opt/ggml`). Build and install with the same `PREFIX`.
-* Sources are cloned at the pinned versions into `build/src`; `make clean` removes `build/`.
-* Linux: CUDA is built if `nvcc` is found, Vulkan if `glslc` and the Vulkan headers are, with
+- `make install` puts headers, shared libraries, CMake package files and pkg-config files under
+  `PREFIX` (default `/opt/ggml`): `ggml`, `llama`, `mtmd`, `llama-common` and `whisper`.
+- llama.cpp's `common` headers go in `include/llama-common`, for code that uses its chat
+  templates or sampling helpers.
+- Build and install with the same `PREFIX`. `DESTDIR` stages the install elsewhere.
+- Sources are cloned at the pinned versions into `build/src`; `make clean` removes `build/`.
+- Linux: CUDA is built if `nvcc` is found, Vulkan if `glslc` and the Vulkan headers are, with
   backends loaded at runtime and every CPU variant. macOS: Metal and the native CPU.
-* Override with `GGML_CUDA`, `GGML_VULKAN`, `GGML_METAL`, `GGML_NATIVE`, `GGML_BACKEND_DL`,
+- Override with `GGML_CUDA`, `GGML_VULKAN`, `GGML_METAL`, `GGML_NATIVE`, `GGML_BACKEND_DL`,
   `CUDA_ARCHITECTURES` or `CPU_ARM_ARCH` (each `ON`/`OFF` except the last two).
-* Programs linking the libraries need `PREFIX/lib` on their library path (an rpath, or
+- CUDA architectures default to ggml's own list; the images use the list described above.
+- Programs linking the libraries need `PREFIX/lib` on their library path (an rpath, or
   `ldconfig` on Linux). On macOS the libraries' install names already point there.
 
 The Docker images are built with these targets too.
